@@ -23,9 +23,7 @@
   [BG3 Mod Manager](https://github.com/LaughingLeader/BG3ModManager) installs it in one click.
 - **Item frames and map painting need Script Extender v33 or newer** (also the tooltip lines). On v32 the rest of
   Loot Advisor works: the F6 list, the map markers in the game's own style and the Sets page.
-  Until v33 is a normal release, get it from the Devel channel: create a file
-  `ScriptExtenderUpdaterConfig.json` in the game's `bin` folder containing `{"UpdateChannel": "Devel"}`,
-  then start the game once. Delete that file to go back to normal releases.
+  The normal release is v33 or newer; an older Script Extender updates itself when the game starts.
 
 ## Install with BG3 Mod Manager
 1. Install Script Extender: in BG3 Mod Manager choose *Tools > Download and Extract the Script Extender*.
@@ -44,7 +42,7 @@ through Steam's Proton; points marked *(unverified)* are the least certain. If y
 and what did not in [issue #80](https://github.com/md12ol/LootAdvisor/issues/80).
 
 - **Script Extender** loads under Proton only with this Steam launch option (game *Properties > General > Launch
-  Options*): `WINEDLLOVERRIDES="DWrite=n,b" %command%`. The game's `bin` folder (for the Devel channel file above)
+  Options*): `WINEDLLOVERRIDES="DWrite=n,b" %command%`. The game's `bin` folder (where Script Extender goes)
   is inside the game's install folder: Steam *Manage > Browse local files*.
 - **The game's user-data folder** (Windows `%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\`) is inside the Proton
   prefix:
