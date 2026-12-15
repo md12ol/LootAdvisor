@@ -20,9 +20,8 @@ Advisor's window shows the sets of the build picked there when both mods are ins
 
 Item frames and map painting (and the tooltip lines) need
 Script Extender v33 or newer; on v32 the F6 list, the map markers in the
-game's own style and the Sets page work. Until v33 is a normal release, get it from the Devel channel: create a file
-`ScriptExtenderUpdaterConfig.json` in the game's `bin` folder containing `{"UpdateChannel": "Devel"}`,
-then start the game once. Delete that file to go back to normal releases.
+game's own style and the Sets page work. The normal release is v33 or newer;
+an older Script Extender updates itself when the game starts.
 
 ## Install
 Download `LootAdvisor-X.Y.Z.zip` from the [Releases](https://github.com/md12ol/LootAdvisor/releases)
