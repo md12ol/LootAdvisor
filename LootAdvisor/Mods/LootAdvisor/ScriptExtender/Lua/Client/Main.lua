@@ -40,13 +40,16 @@ Ext.Events.NetMessage:Subscribe(function(e)
 end)
 
 -- Build Advisor's F7 window belongs on the game's creation, respec and level-up screens, so with that mod loaded the
--- F6 window steps aside there; without it, F6 stays usable on them. Each of these components exists only while such
--- a screen is open (Build Advisor reads the screen from the same ones).
+-- F6 window steps aside there; without it, F6 stays usable on them. Build Advisor says whether this player is on such
+-- a screen. Until it has looked, the components count: each exists only while such a screen is open, but in multiplayer
+-- also for another player's.
 LA.BUILD_ADVISOR_UUID = "0335a54d-4c25-48ad-9b15-8dd79a1bcc95"
 LA.BUILD_SCREEN_COMPONENTS = { "CCLevelUpDefinition", "CCRespecDefinition", "CCFullRespecDefinition",
                                "CCCharacterDefinition" }
 function LA.BuildScreenOpen()
   if not try(function() return Ext.Mod.IsModLoaded(LA.BUILD_ADVISOR_UUID) end) then return false end
+  local cur = try(function() return Mods.BuildAdvisor.BA.Current end)
+  if cur then return cur.ctx ~= nil and cur.ctx.mode ~= "Party" end
   for _, comp in ipairs(LA.BUILD_SCREEN_COMPONENTS) do
     local list = try(Ext.Entity.GetAllEntitiesWithComponent, comp)
     if list and #list > 0 then return true end
@@ -83,8 +86,22 @@ local function onTick()
   if now - lastDir >= 1000 then lastDir = now; pcall(LA.Win.Tick) end
 end
 
+-- Alt, Ctrl, Shift or the Windows key is held: the combination belongs to the game or another mod. Modifiers prints
+-- as "SDLKeyModifier(LAlt,Num)"; the lock keys in it do not count, nor does the pressed key itself: a hotkey set to
+-- RCTRL names RCtrl in its own event.
+local function modifierHeld(e)
+  local own = tostring(e.Key):upper()
+  for m in tostring(e.Modifiers):gmatch("%a+") do
+    if m:upper() ~= own and (m:find("Alt", 1, true) or m:find("Ctrl", 1, true) or m:find("Shift", 1, true)
+        or m:find("Gui", 1, true)) then return true end
+  end
+  return false
+end
+
 local function onKey(e)
-  if e.Event == "KeyDown" and not e.Repeat and tostring(e.Key) == tostring(LA.Settings.Hotkey) then LA.Win.Toggle() end
+  if e.Event == "KeyDown" and not e.Repeat and tostring(e.Key) == tostring(LA.Settings.Hotkey) and not modifierHeld(e) then
+    LA.Win.Toggle()
+  end
 end
 
 local initialized = false

@@ -677,6 +677,20 @@ def mutations(sc):
         "ties.js", ties_rel, "if (wear && wear.c && mem.indexOf(wear.c) >= 0) keep = wear.c;", "if (false) {}"), "red"))
     out.append((names[n22], "ties.js: a wearer outside the tie is not named", file_mut(
         "ties.js", ties_rel, 'if (other) return "Equal for "', 'if (false) return "Equal for "'), "red"))
+
+    # multiplayer and hotkey: the first controlled character again; the pick only under the name; F6 aside for
+    # anyone's level-up; the hotkey with any modifier
+    n_mp = next(i for i, (_n, f, _x) in enumerate(C.CHECKS) if f is C.check_multiplayer_and_hotkey)
+    out.append((names[n_mp], "Selected.lua: the first controlled character counts, whoever owns it", lua_mut(
+        "Selected.lua", "if id == LOCAL_USER then return e end", "if true then return e end"), "red"))
+    out.append((names[n_mp], "Selected.lua: Build Advisor's pick read only under the name", lua_mut(
+        "Selected.lua", "choices[uuid or named]", "nil"), "red"))
+    out.append((names[n_mp], "Selected.lua: another character's pick of the same name is taken", lua_mut(
+        "Selected.lua", "(namedBy[named] == nil or namedBy[named] == uuid)", "true"), "red"))
+    out.append((names[n_mp], "Main.lua: F6 steps aside for another player's level-up", lua_mut(
+        "Main.lua", 'if cur then return cur.ctx ~= nil and cur.ctx.mode ~= "Party" end', ""), "red"))
+    out.append((names[n_mp], "Main.lua: the hotkey works with Alt, Ctrl, Shift held", lua_mut(
+        "Main.lua", " and not modifierHeld(e) then", " then"), "red"))
     return out, by
 
 

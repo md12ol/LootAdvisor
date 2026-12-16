@@ -56,7 +56,7 @@ only keys you want to change need to be in it.
 | Key | Default | Meaning |
 |---|---|---|
 | `Enabled` | `true` | Master switch. `false` hides all markers, restores frames and tooltip texts. |
-| `Hotkey` | `"F6"` | Key for the item list. |
+| `Hotkey` | `"F6"` | Key for the item list, pressed alone (not with Alt, Ctrl, Shift or the Windows key). |
 | `Frames`, `Markers`, `Tooltips` | `true` | Rainbow frames on items, map markers, the "why" text in item tooltips. |
 | `Arrows` | `5` | How many off-screen markers keep a rainbow arrow. |
 | `MarkerFilter` | `"all"` | Whose items get map markers: `"all"`, `"party"` or `"selected"`. The F6 list sets it. |
@@ -72,7 +72,8 @@ The handbook, chapter "Settings and the dev toggle", lists every key.
   (see the uninstall steps in `INSTALL.md`).
 - Controller mode and the low-resolution interface are not tested. Linux and Steam Deck are not tested.
 - Advice texts are English. Item names and game texts on the Sets page follow your game language.
-- In multiplayer only the host writes the Sets page.
+- In multiplayer only the host writes the Sets page, and all players share one item list and one set of map markers:
+  they follow the player who last changed character.
 
 ## Support
 Bugs and questions: [open an issue](https://github.com/md12ol/LootAdvisor/issues). Say which version of Loot Advisor
