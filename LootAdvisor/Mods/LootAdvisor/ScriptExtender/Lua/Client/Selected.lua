@@ -1,6 +1,8 @@
 -- LootAdvisor client: the character the player has selected (ClientControl), its origin, live class levels and
--- abilities, plus BuildAdvisor's remembered build pick for it (BuildAdvisor_settings.json "Choices", key
--- "<origin>|<name>" normalised exactly like BuildAdvisor's Main.lua) and BuildAdvisor's build order for the origin.
+-- abilities, plus BuildAdvisor's remembered build pick for it (BuildAdvisor_settings.json "Choices", key: the
+-- character's UUID in lower case, else "<origin>|<name>" normalised exactly like BuildAdvisor's Main.lua, unless
+-- "NamedBy" says that entry repeats another character's pick or "Fresh" that it waits for a new character) and
+-- BuildAdvisor's build order for the origin.
 -- Sent to the server (LA_Sel) whenever any of it changes.
 
 LA = LA or {}
@@ -45,10 +47,29 @@ local function displayName(e)
       or try(function() return Ext.Loca.GetTranslatedString(e.DisplayName.NameKey.Handle.Handle) end)
 end
 
+-- In multiplayer every player's controlled character carries ClientControl on every client. On a client the local
+-- player is always user 1. The game's null user id (unsigned and signed) says nothing, like an unreadable one.
+local LOCAL_USER = 1
+local NO_USER = { [4294901760] = true, [-65536] = true }
+local function owner(e)
+  local id = try(function() return e.ClientCharacter.ReservedUserID end)
+  if id == nil then id = try(function() return e.UserReservedFor.UserID end) end
+  id = tonumber(tostring(id))
+  if id and not NO_USER[id] then return id end
+  return nil
+end
+
 function LA.SelectedEntity()
+  local list, unknown = {}, nil
   for _, e in ipairs(try(Ext.Entity.GetAllEntitiesWithComponent, "ClientControl") or {}) do
-    if try(function() return e.Classes ~= nil end) then return e end
+    if try(function() return e.Classes ~= nil end) then list[#list + 1] = e end
   end
+  for _, e in ipairs(list) do
+    local id = owner(e)
+    if id == LOCAL_USER then return e end
+    if id == nil then unknown = unknown or e end
+  end
+  return unknown or (#list == 1 and list[1]) or nil
 end
 
 local baCache, baCacheAt = nil, -1e9
@@ -58,9 +79,9 @@ local function baChoices()
     baCacheAt = now
     local raw = try(Ext.IO.LoadFile, "BuildAdvisor_settings.json")
     local d = raw and try(Ext.Json.Parse, raw)
-    baCache = type(d) == "table" and d.Choices or {}
+    baCache = type(d) == "table" and d or {}
   end
-  return baCache or {}
+  return baCache.Choices or {}, baCache.NamedBy or {}, baCache.Fresh or {}
 end
 
 function LA.DescribeSelected()
@@ -80,7 +101,12 @@ function LA.DescribeSelected()
     local off = ((try(function() return #ab end) or 0) >= 7) and 1 or 0
     for i, k in ipairs(ABIL) do ctx.abilities[k] = try(function() return ab[i + off] end) end
   end
-  ctx.baPick = baChoices()[LA.Norm(ctx.origin) .. "|" .. LA.Norm(ctx.name)]
+  local choices, namedBy, fresh = baChoices()
+  local uuid, named = ctx.uuid and tostring(ctx.uuid):lower(), LA.Norm(ctx.origin) .. "|" .. LA.Norm(ctx.name)
+  ctx.baPick = choices[uuid or named]
+  if not ctx.baPick and not fresh[named] and (namedBy[named] == nil or namedBy[named] == uuid) then
+    ctx.baPick = choices[named]
+  end
   local live = try(function() return Mods.BuildAdvisor.BA.Origins[ctx.key].builds end)
   ctx.baOrder = (type(live) == "table" and #live > 0) and live or BA_ORDER[ctx.key] or {}
   ctx.filter = LA.Settings.MarkerFilter or "all"

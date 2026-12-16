@@ -2386,6 +2386,93 @@ def check_state_wearers(env):
     return fails
 
 
+def check_multiplayer_and_hotkey(env):
+    """Multiplayer: every player's controlled character carries ClientControl on every client; the F6 list follows the
+    one of this client's player (user 1), in any order, and the F6 window does not step aside for another player's
+    level-up. Build Advisor's pick is read under the character's UUID first, then under "<origin>|<name>". The hotkey
+    counts only without Alt, Ctrl, Shift or the Windows key; the lock keys do not matter."""
+    fails = []
+    L = window_lua(env)
+    G = L.globals()
+    src = _read(env.mods_lua, "Client", "Selected.lua")
+    for old, new in env.lua_patches.get("Selected.lua", []):
+        if old not in src:
+            raise RuntimeError(f"lua patch target not found in Selected.lua: {old[:60]!r}")
+        src = src.replace(old, new)
+    L.execute("""
+      LIST, CHOICES, NAMEDBY, FRESH = {}, {}, nil, nil
+      Ext.Entity = { GetAllEntitiesWithComponent = function() return LIST end }
+      Ext.StaticData = { Get = function() return nil end }
+      Ext.Utils = Ext.Utils or {}
+      local t = 0
+      Ext.Utils.MonotonicTime = function() t = t + 10000; return t end
+      Ext.IO.LoadFile = function() return "ba" end
+      Ext.Json.Parse = function() return { Choices = CHOICES, NamedBy = NAMEDBY, Fresh = FRESH } end
+      function CHAR(uuid, name, user)
+        return { Uuid = { EntityUuid = uuid }, Classes = { Classes = {} }, Origin = { Origin = "Generic" },
+                 DisplayName = { Name = { Get = function() return name end } },
+                 ClientCharacter = user and { ReservedUserID = user } or nil }
+      end
+    """)
+    L.execute(src)
+    picked = L.eval("function() local c = LA.DescribeSelected() return c and c.uuid, c and c.baPick end")
+    for desc, lst, want in (
+            ("other player first", "{ CHAR('U-THEIR', 'Tav', 2), CHAR('U-MINE', 'Tav', 1) }", "U-MINE"),
+            ("own character first", "{ CHAR('U-MINE', 'Tav', 1), CHAR('U-THEIR', 'Tav', 2) }", "U-MINE"),
+            ("owner unreadable", "{ CHAR('U-THEIR', 'Tav', 2), CHAR('U-X', 'Tav', nil) }", "U-X"),
+            ("null user id", "{ CHAR('U-THEIR', 'Tav', 2), CHAR('U-X', 'Tav', 4294901760) }", "U-X"),
+            ("only another player's", "{ CHAR('U-THEIR', 'Tav', 2), CHAR('U-THIRD', 'Tav', 3) }", None),
+            ("single character, any owner", "{ CHAR('U-ONE', 'Tav', 5) }", "U-ONE")):
+        L.execute("LIST = " + lst)
+        got = picked()[0]
+        if got != want:
+            fails.append(f"selected character, {desc}: {got}, want {want}")
+    L.execute("LIST = { CHAR('U-MINE', 'Tav', 1) }")
+    for choices, named_by, fresh, want in (
+            ("{ ['u-mine'] = 'thx', ['generic|tav'] = 'bmgiant' }", "nil", "nil", "thx"),
+            ("{ ['generic|tav'] = 'bmgiant' }", "nil", "nil", "bmgiant"),
+            ("{ ['generic|tav'] = 'bmgiant' }", "nil", "{ ['generic|tav'] = true }", None),
+            ("{ ['u-b'] = 'bmgiant', ['generic|tav'] = 'bmgiant' }", "{ ['generic|tav'] = 'u-b' }", "nil", None)):
+        L.execute(f"CHOICES = {choices}; NAMEDBY = {named_by}; FRESH = {fresh}")
+        got = picked()[1]
+        if got != want:
+            fails.append(f"Build Advisor's pick from {choices}: {got}, want {want}")
+
+    # the F6 window steps aside when Build Advisor shows its window, not for another player's level-up
+    for mode, want in (("Party", False), ("Level Up", True)):
+        C = client_lua(env, defer=True)
+        C.execute("""
+          STUB.hidden = {}
+          LA.Win.SetMenuHidden = function(on) STUB.hidden[#STUB.hidden + 1] = on end
+          Ext.Mod = { IsModLoaded = function(uuid) return uuid == LA.BUILD_ADVISOR_UUID end }
+          Ext.Entity.GetAllEntitiesWithComponent = function(c) return c == "CCLevelUpDefinition" and { {} } or {} end
+          Mods = { BuildAdvisor = { BA = { Current = { ctx = { mode = MODE } } } } }
+        """.replace("MODE", json.dumps(mode)))
+        S = run_ticks(C, 4)
+        if S.hidden[len(S.hidden)] is not want:
+            fails.append(f"a level-up is open somewhere, Build Advisor is in mode {mode}: F6 hidden = {not want}")
+
+    C = client_lua(env, defer=True)
+    C.execute("TOGGLES = 0; LA.Win.Toggle = function() TOGGLES = TOGGLES + 1 end")
+    run_ticks(C, 1)
+    press = C.eval("""function(mods, key)
+      TOGGLES = 0
+      LA.Settings.Hotkey = key
+      STUB.handlers.KeyInput({ Event = "KeyDown", Key = key, Repeat = false, Modifiers = setmetatable({}, {
+        __tostring = function() return "SDLKeyModifier(" .. mods .. ")" end }) })
+      return TOGGLES
+    end""")
+    keys = {("F6", m): 1 for m in ("", "Num", "Caps,Num")}
+    keys.update({("F6", m): 0 for m in ("LAlt", "RAlt", "LCtrl", "RCtrl", "LShift", "RShift", "LGui", "LAlt,Num")})
+    # a hotkey that is a modifier key itself names that modifier in its own event
+    keys.update({("RCTRL", "RCtrl,Num"): 1, ("RCTRL", "LAlt,RCtrl"): 0})
+    for (key, mods), want in keys.items():
+        if press(mods, key) != want:
+            fails.append(f"hotkey {key} with [{mods}] toggled the window {press(mods, key)} times, want {want}")
+    env.counts["key combinations"] = len(keys)
+    return fails
+
+
 CHECKS = [
     ("no heavy body armour for raging builds", check_no_heavy_armour_raging, False),
     ("every Builds.lua build has a profile; sync fails loudly", check_profiles_cover_builds_lua, False),
@@ -2425,4 +2512,6 @@ CHECKS = [
     ("sets page sheet: body armour DEX up to the item's cap (none = no cap)", check_sheet_armour_dex_cap, False),
     ("Sets page app.js: a missing DEX cap means no cap", check_page_armour_dex_cap, False),
     ("Sets page state: who wears each tied item (party and camp, any wearer)", check_state_wearers, False),
+    ("F6 in multiplayer: the own character, its pick, the own build screen; the bare hotkey",
+     check_multiplayer_and_hotkey, False),
 ]
